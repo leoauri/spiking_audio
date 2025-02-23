@@ -3,7 +3,7 @@ import torch.nn as nn
 
 
 class LearnableLPF(nn.Module):
-    def __init__(self, num_channels=1, init_alpha=0.5):
+    def __init__(self, num_channels=1, init_alpha=0.5, init_noise=None):
         """
         Initialize the Learnable Low-Pass Filter with per-channel learnable alpha.
 
@@ -11,6 +11,8 @@ class LearnableLPF(nn.Module):
             num_channels (int): Number of channels in the input signal.
             init_alpha (float or list/tensor): Initial alpha value(s). If a single float is provided,
                                                 the same value is used for all channels.
+            init_noise (float): Amount of gaussian noise to apply to initial alpha values. Value is
+                                in the logit domain.
         """
         super(LearnableLPF, self).__init__()
         self.num_channels = num_channels
@@ -22,6 +24,9 @@ class LearnableLPF(nn.Module):
             init_alpha = torch.tensor(init_alpha, dtype=torch.float32)
             if init_alpha.numel() != num_channels:
                 raise ValueError("Length of init_alpha must equal num_channels.")
+
+        if init_noise:
+            init_alpha += torch.randn(num_channels) * init_noise
 
         # Parameterize in the logit domain so that after applying the sigmoid,
         # each channel's alpha lies in the interval (0, 1).
