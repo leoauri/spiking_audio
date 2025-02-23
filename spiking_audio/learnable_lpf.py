@@ -37,7 +37,7 @@ class LearnableLPF(nn.Module):
         with the initial condition chosen as:
             - If init_state is provided, then:
                   y[0] = alpha * x[0] + (1 - alpha) * init_state.
-            - Otherwise, y[0] = x[0].
+            - Otherwise, y[0] = alpha * x[0] (since the default state is zero).
 
         Args:
             x (Tensor): Input tensor with shape:
@@ -45,7 +45,7 @@ class LearnableLPF(nn.Module):
                         - (batch, time, channels) for multi-channel signals.
             init_state (Tensor, optional): Tensor of shape (batch, num_channels) to be used
                                            as the initial state. If None, the filter initializes
-                                           with the first sample of x.
+                                           with a zero state.
 
         Returns:
             Tensor: Filtered output with the same shape as x.
@@ -53,21 +53,30 @@ class LearnableLPF(nn.Module):
         # Compute per-channel alpha and reshape for broadcasting.
         alpha = torch.sigmoid(self.logit_alpha).view(1, 1, self.num_channels)
 
+        # Process 2D input (batch, time) as single-channel data.
         if x.dim() == 2:
-            # Single-channel: unsqueeze to shape (batch, time, 1)
+            # Unsqueeze to shape (batch, time, 1)
             x = x.unsqueeze(-1)
             batch_size, seq_len, _ = x.shape
             y = torch.empty_like(x)
+
+            # If no initial state is provided, use zeros.
             if init_state is None:
-                y[:, 0, :] = x[:, 0, :]
+                init_state = torch.zeros(
+                    batch_size, self.num_channels, device=x.device, dtype=x.dtype
+                )
             else:
                 if init_state.shape != (batch_size, self.num_channels):
                     raise ValueError("init_state must have shape (batch, num_channels)")
-                y[:, 0, :] = alpha * x[:, 0, :] + (1 - alpha) * init_state
+
+            # Initialize the first time step.
+            y[:, 0, :] = alpha * x[:, 0, :] + (1 - alpha) * init_state
+            # Process the rest of the sequence.
             for t in range(1, seq_len):
                 y[:, t, :] = alpha * x[:, t, :] + (1 - alpha) * y[:, t - 1, :]
             return y.squeeze(-1)
 
+        # Process 3D input (batch, time, channels)
         elif x.dim() == 3:
             batch_size, seq_len, channels = x.shape
             if channels != self.num_channels:
@@ -75,12 +84,16 @@ class LearnableLPF(nn.Module):
                     f"Expected input with {self.num_channels} channels, but got {channels} channels."
                 )
             y = torch.empty_like(x)
+
             if init_state is None:
-                y[:, 0, :] = x[:, 0, :]
+                init_state = torch.zeros(
+                    batch_size, self.num_channels, device=x.device, dtype=x.dtype
+                )
             else:
                 if init_state.shape != (batch_size, self.num_channels):
                     raise ValueError("init_state must have shape (batch, num_channels)")
-                y[:, 0, :] = alpha * x[:, 0, :] + (1 - alpha) * init_state
+
+            y[:, 0, :] = alpha * x[:, 0, :] + (1 - alpha) * init_state
             for t in range(1, seq_len):
                 y[:, t, :] = alpha * x[:, t, :] + (1 - alpha) * y[:, t - 1, :]
             return y
