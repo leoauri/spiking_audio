@@ -53,52 +53,35 @@ class LearnableLPF(nn.Module):
         # Compute per-channel alpha and reshape for broadcasting.
         alpha = torch.sigmoid(self.logit_alpha).view(1, 1, self.num_channels)
 
+        squeeze = False
         # Process 2D input (batch, time) as single-channel data.
         if x.dim() == 2:
             # Unsqueeze to shape (batch, time, 1)
             x = x.unsqueeze(-1)
-            batch_size, seq_len, _ = x.shape
-            y = torch.empty_like(x)
-
-            # If no initial state is provided, use zeros.
-            if init_state is None:
-                init_state = torch.zeros(
-                    batch_size, self.num_channels, device=x.device, dtype=x.dtype
-                )
-            else:
-                if init_state.shape != (batch_size, self.num_channels):
-                    raise ValueError("init_state must have shape (batch, num_channels)")
-
-            # Initialize the first time step.
-            y[:, 0, :] = alpha * x[:, 0, :] + (1 - alpha) * init_state
-            # Process the rest of the sequence.
-            for t in range(1, seq_len):
-                y[:, t, :] = alpha * x[:, t, :] + (1 - alpha) * y[:, t - 1, :]
-            return y.squeeze(-1)
+            squeeze = True
 
         # Process 3D input (batch, time, channels)
-        elif x.dim() == 3:
-            batch_size, seq_len, channels = x.shape
-            if channels != self.num_channels:
-                raise ValueError(
-                    f"Expected input with {self.num_channels} channels, but got {channels} channels."
-                )
-            y = torch.empty_like(x)
-
-            if init_state is None:
-                init_state = torch.zeros(
-                    batch_size, self.num_channels, device=x.device, dtype=x.dtype
-                )
-            else:
-                if init_state.shape != (batch_size, self.num_channels):
-                    raise ValueError("init_state must have shape (batch, num_channels)")
-
-            y[:, 0, :] = alpha * x[:, 0, :] + (1 - alpha) * init_state
-            for t in range(1, seq_len):
-                y[:, t, :] = alpha * x[:, t, :] + (1 - alpha) * y[:, t - 1, :]
-            return y
-
-        else:
+        elif x.dim() != 3:
             raise ValueError(
                 "Unsupported input shape. Expected (batch, time) or (batch, time, channels)."
             )
+
+        batch_size, seq_len, channels = x.shape
+        if channels != self.num_channels:
+            raise ValueError(
+                f"Expected input with {self.num_channels} channels, but got {channels} channels."
+            )
+        y = torch.empty_like(x)
+
+        if init_state is None:
+            init_state = torch.zeros(
+                batch_size, self.num_channels, device=x.device, dtype=x.dtype
+            )
+        else:
+            if init_state.shape != (batch_size, self.num_channels):
+                raise ValueError("init_state must have shape (batch, num_channels)")
+
+        y[:, 0, :] = alpha * x[:, 0, :] + (1 - alpha) * init_state
+        for t in range(1, seq_len):
+            y[:, t, :] = alpha * x[:, t, :] + (1 - alpha) * y[:, t - 1, :]
+        return y.squeeze(-1) if squeeze else y
