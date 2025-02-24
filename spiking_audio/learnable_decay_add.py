@@ -60,7 +60,7 @@ class LearnableDecayAdd(nn.Module):
             Tensor: The output tensor with the same shape as x.
         """
         # Compute per-channel alpha and reshape for broadcasting.
-        alpha = torch.sigmoid(self.logit_alpha).view(1, 1, self.num_channels)
+        alpha = torch.sigmoid(self.logit_alpha)
 
         squeeze = False
         # Process 2D input (batch, time) as single-channel data.
@@ -88,8 +88,14 @@ class LearnableDecayAdd(nn.Module):
             if init_state.shape != (batch_size, self.num_channels):
                 raise ValueError("init_state must have shape (batch, num_channels)")
 
-        # Compute the first output: note that (1 - alpha) is applied to the init_state.
-        y[:, 0, :] = x[:, 0, :] + (1 - alpha) * init_state
+        y_list = []
+        # Compute the first output
+        y_prev = x[:, 0, :] + (1 - alpha) * init_state
+        y_list.append(y_prev)
         for t in range(1, seq_len):
-            y[:, t, :] = x[:, t, :] + (1 - alpha) * y[:, t - 1, :]
+            y_prev = x[:, t, :] + (1 - alpha) * y_prev
+            y_list.append(y_prev)
+        # Stack the outputs along the time dimension
+        y = torch.stack(y_list, dim=1)
+
         return y.squeeze(-1) if squeeze else y
