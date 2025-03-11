@@ -32,12 +32,12 @@ class LearnableDecayAdd(nn.Module):
             if init_alpha.numel() != num_channels:
                 raise ValueError("Length of init_alpha must equal num_channels.")
 
-        if init_noise:
-            init_alpha += torch.randn(num_channels) * init_noise
-
         # Parameterize in the logit domain so that after applying the sigmoid,
         # each channel's alpha lies in the interval (0, 1).
         logit_alpha = torch.log(init_alpha / (1 - init_alpha))
+        if init_noise:
+            logit_alpha += torch.randn(num_channels) * init_noise
+
         self.logit_alpha = nn.Parameter(logit_alpha)
 
     def forward(self, x, init_state=None):
