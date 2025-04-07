@@ -28,7 +28,11 @@ from auraloss.freq import MultiResolutionSTFTLoss
 import torch.optim as optim
 
 # %% ../02_try_learnablelpf.ipynb 49
-def train(net, loss_fn=MultiResolutionSTFTLoss(), target=get_sine()[1]):
+def train(net, loss_fn=MultiResolutionSTFTLoss(), target=get_sine()[1], device=None):
+    if device is not None:
+        net = net.to(device)
+        target = target.to(device)
+
     # Define the loss function and optimizer
     optimizer = optim.Adam(net.parameters(), lr=0.001)
 
