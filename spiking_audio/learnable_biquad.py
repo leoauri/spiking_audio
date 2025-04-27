@@ -119,3 +119,38 @@ class LearnableBiquad(nn.Module):
         if squeeze:
             y = y.squeeze(-1)             # (B,T)
         return y
+
+def biquad_init(
+    layer,
+    b_std: float = 0.1,
+    r_range: tuple = (0.1, 0.9),
+    theta_range: tuple = (0.0, math.pi),
+):
+    """
+    Randomize a LearnableBiquad in a “lottery-ticket” way:
+
+      • b0,b1,b2 ~ Normal(0, b_std)
+      • r  ~ Uniform(r_range)
+      • θ  ~ Uniform(theta_range)
+
+    This covers a broad family of stable filters out of the box.
+    """
+    C = layer.num_channels
+    with torch.no_grad():
+        # 1) Numerator coefficients b0,b1,b2
+        #    Normal(0, b_std)
+        layer.b.normal_(0.0, b_std)       # shape (C,3)
+
+        # 2) Poles: r ∈ (0,1)
+        r = torch.rand(C) * (r_range[1] - r_range[0]) + r_range[0]
+        logit_r = torch.log(r / (1 - r))
+        layer.logit_r.copy_(logit_r)
+
+        # 3) Pole angles θ ∈ (0,π)
+        theta = torch.rand(C) * (theta_range[1] - theta_range[0]) \
+                + theta_range[0]
+        # our parametrization is θ = π·sigmoid(raw_theta)
+        # so sigmoid(raw_theta) = θ/π ⇒ raw_theta = logit(θ/π)
+        scaled = theta / math.pi
+        raw_theta = torch.log(scaled / (1 - scaled))
+        layer.raw_theta.copy_(raw_theta)
