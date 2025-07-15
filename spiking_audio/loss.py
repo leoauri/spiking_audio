@@ -37,17 +37,7 @@ class LoudnessLoss(nn.Module):
         # x is assumed to be of shape (..., window_size)
         return torch.sqrt(torch.mean(x ** 2, dim=-1))
 
-    def forward(self, input, target):
-        """
-        Computes loss as the average absolute difference in RMS over sliding windows.
-
-        Args:
-            input (Tensor): Predicted audio waveform of shape (..., time).
-            target (Tensor): Target audio waveform of shape (..., time).
-
-        Returns:
-            Tensor: Loss value.
-        """
+    def rmss(self, input, target):
         assert input.shape[-1] == target.shape[-1], "Signals should match in time dimension"
         input = self.pad(input)
         target = self.pad(target)        
@@ -59,6 +49,20 @@ class LoudnessLoss(nn.Module):
         # Compute RMS for each window; shape becomes (..., num_windows)
         input_rms = self.rms(input_windows)
         target_rms = self.rms(target_windows)
+        return input_rms, target_rms
+
+    def forward(self, input, target):
+        """
+        Computes loss as the average absolute difference in RMS over sliding windows.
+
+        Args:
+            input (Tensor): Predicted audio waveform of shape (..., time).
+            target (Tensor): Target audio waveform of shape (..., time).
+
+        Returns:
+            Tensor: Loss value.
+        """
+        input_rms, target_rms = self.rmss(input, target)
 
         # Compute the absolute difference per window
         diff = torch.abs(input_rms - target_rms)
